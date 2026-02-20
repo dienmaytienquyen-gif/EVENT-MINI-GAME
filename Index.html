@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sự Kiện NhanCodePTG05 - Cloud Database</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        /* GIỮ NGUYÊN TOÀN BỘ CSS CŨ CỦA BẠN */
+        :root { --primary: #1877f2; --secondary: #42b72a; --bg: #f0f2f5; --dark: #1c1e21; --gold: #f1c40f; --tiktok: #ff0050; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .container { width: 100%; max-width: 600px; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: var(--dark); }
+        input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1.5px solid #eee; border-radius: 10px; box-sizing: border-box; outline: none; }
+        button { width: 100%; padding: 14px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; margin-top: 10px; transition: 0.3s; font-size: 16px; }
+        .btn-blue { background: var(--primary); color: white; }
+        .btn-green { background: var(--secondary); color: white; }
+        .btn-gold { background: var(--gold); color: black; }
+        .btn-red { background: #ff4757; color: white; margin-top: 25px; }
+        .card { border: 1px solid #f0f2f5; padding: 20px; border-radius: 15px; margin-top: 15px; background: #fff; }
+        .winner-announcement { background: #fff3cd; border: 2px dashed var(--gold); padding: 15px; border-radius: 12px; text-align: center; margin-bottom: 20px; color: #856404; font-weight: bold; }
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 9999; }
+        .modal-content { background: white; padding: 40px; border-radius: 30px; text-align: center; max-width: 400px; border: 6px solid var(--gold); }
+        .tiktok-highlight { background: var(--tiktok); color: white; padding: 5px 15px; border-radius: 50px; font-size: 20px; display: inline-block; margin: 10px 0; }
+        .hidden { display: none; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: left; }
+        .edit-card { background: #f9f9f9; border: 1px dashed #bbb; padding: 10px; margin-top: 10px; border-radius: 10px; }
+        .answered-msg { color: #777; font-style: italic; text-align: center; display: block; padding: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="winner-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <h3>🎊 BẠN ĐÃ THẮNG! 🎊</h3>
+        <p>Vui lòng liên hệ bên <strong>TikTok</strong> của:</p>
+        <div class="tiktok-highlight">NhanCodePTG05</div>
+        <p>Để nhận giải thưởng nhé!</p>
+        <button class="btn-blue" onclick="closeModal()">Đã rõ</button>
+    </div>
+</div>
+
+<div class="container">
+    <div id="global-winner" class="winner-announcement hidden">
+        🏆 VINH DANH: <span id="winner-name-text">...</span> VỪA TRÚNG GIẢI! 🏆
+    </div>
+
+    <div id="auth-screen">
+        <h2>🎉 Sự Kiện NhanCodePTG05</h2>
+        <input type="text" id="username" placeholder="Tên đăng nhập">
+        <input type="password" id="password" placeholder="Mật khẩu">
+        <button class="btn-blue" onclick="handleLogin()">Đăng Nhập</button>
+        <button class="btn-green" onclick="handleRegister()">Tạo Tài Khoản</button>
+    </div>
+
+    <div id="admin-screen" class="hidden">
+        <h2>Quản Trị Hệ Thống</h2>
+        <div class="card">
+            <strong>THÊM EVENT MỚI:</strong>
+            <input type="text" id="new-name" placeholder="Tên Event">
+            <input type="text" id="new-ques" placeholder="Câu hỏi">
+            <button class="btn-green" onclick="addNewEvent()">Đăng Bài</button>
+        </div>
+        <div class="card">
+            <strong>DANH SÁCH EVENT & TRẠNG THÁI:</strong>
+            <div id="admin-event-status-list"></div>
+        </div>
+        <div class="card">
+            <strong>LỊCH SỬ TÀI KHOẢN:</strong>
+            <div id="user-history-list"></div>
+        </div>
+        <div class="card">
+            <strong>CÂU TRẢ LỜI:</strong>
+            <div id="admin-answers-list"></div>
+        </div>
+        <button class="btn-red" onclick="logout()">Thoát Admin</button>
+    </div>
+
+    <div id="player-screen" class="hidden">
+        <h2>Sự Kiện Đang Diễn Ra 🔥</h2>
+        <p>Chào bạn: <span id="display-name" style="font-weight:bold; color:var(--primary);"></span></p>
+        <div id="player-events-list"></div>
+        <button class="btn-red" onclick="logout()">Thoát</button>
+    </div>
+</div>
+
+<script>
+    // --- THAY THẾ ĐOẠN CONFIG DƯỚI ĐÂY BẰNG MÃ CỦA BẠN TRÊN FIREBASE ---
+    const firebaseConfig = {
+        apiKey: "AIzaSy...",
+        authDomain: "your-app.firebaseapp.com",
+        databaseURL: "https://your-app-default-rtdb.firebaseio.com",
+        projectId: "your-app",
+        storageBucket: "your-app.appspot.com",
+        messagingSenderId: "...",
+        appId: "..."
+    };
+    // ----------------------------------------------------------------
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let currentUser = "";
+    let localData = { users: {}, events: [], answers: [], winner: "" };
+
+    // Tự động cập nhật dữ liệu khi có thay đổi trên toàn hệ thống
+    db.ref('/').on('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            localData = {
+                users: data.users || { "admin": { pass: "123", role: "admin" } },
+                events: data.events ? Object.values(data.events) : [],
+                answers: data.answers ? Object.values(data.answers) : [],
+                winner: data.winner || ""
+            };
+            refreshUI();
+        }
+    });
+
+    function refreshUI() {
+        if (localData.winner) {
+            document.getElementById('global-winner').classList.remove('hidden');
+            document.getElementById('winner-name-text').innerText = localData.winner;
+        }
+        if (currentUser === "admin") renderAdmin();
+        else if (currentUser) renderPlayer(currentUser);
+    }
+
+    function handleLogin() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        if (localData.users[u] && localData.users[u].pass === p) {
+            currentUser = u;
+            if (localData.winner === u) document.getElementById('winner-modal').classList.remove('hidden');
+            showView(localData.users[u].role, u);
+        } else { alert("Sai thông tin!"); }
+    }
+
+    function handleRegister() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        if (!u || !p) return alert("Điền đủ thông tin!");
+        if (localData.users[u]) return alert("Tên đã tồn tại!");
+        
+        db.ref('users/' + u).set({ pass: p, role: "player", date: new Date().toLocaleString() });
+        alert("Đăng ký thành công!");
+    }
+
+    function showView(role, name) {
+        document.getElementById('auth-screen').classList.add('hidden');
+        if (role === 'admin') {
+            document.getElementById('admin-screen').classList.remove('hidden');
+            renderAdmin();
+        } else {
+            document.getElementById('player-screen').classList.remove('hidden');
+            document.getElementById('display-name').innerText = name;
+            renderPlayer(name);
+        }
+    }
+
+    function renderAdmin() {
+        // Render Event Status
+        document.getElementById('admin-event-status-list').innerHTML = localData.events.map(ev => `
+            <div class="edit-card">
+                <strong>${ev.name}</strong>
+                <select onchange="updateEventStatus('${ev.id}', this.value)">
+                    <option value="Còn hạn" ${ev.status==='Còn hạn'?'selected':''}>Còn hạn</option>
+                    <option value="Hết hạn" ${ev.status==='Hết hạn'?'selected':''}>Hết hạn</option>
+                </select>
+                <button style="background:#eee; padding:5px; font-size:11px" onclick="deleteEvent('${ev.id}')">Xoá</button>
+            </div>
+        `).join('');
+
+        // Render User History
+        let userHtml = "<table><tr><th>Tên TK</th><th>Ngày ĐK</th></tr>";
+        for (let u in localData.users) {
+            if (localData.users[u].role !== 'admin') {
+                userHtml += `<tr><td>${u}</td><td>${localData.users[u].date || '...'}</td></tr>`;
+            }
+        }
+        document.getElementById('user-history-list').innerHTML = userHtml + "</table>";
+
+        // Render Answers
+        document.getElementById('admin-answers-list').innerHTML = `<table><tr><th>User</th><th>Đáp án</th><th>Chọn</th></tr>
+            ${localData.answers.map(a => `<tr><td>${a.user}</td><td>${a.text}</td><td><button class="btn-gold" onclick="pickWinner('${a.user}')">Trao giải</button></td></tr>`).join('')}
+        </table>`;
+    }
+
+    function addNewEvent() {
+        const id = Date.now().toString();
+        const n = document.getElementById('new-name').value;
+        const q = document.getElementById('new-ques').value;
+        db.ref('events/' + id).set({ id, name: n, question: q, status: "Còn hạn" });
+    }
+
+    function updateEventStatus(id, status) { db.ref('events/' + id + '/status').set(status); }
+    function deleteEvent(id) { db.ref('events/' + id).remove(); }
+    function pickWinner(name) { db.ref('winner').set(name); alert("Đã chọn người thắng!"); }
+
+    function renderPlayer(username) {
+        const list = document.getElementById('player-events-list');
+        const active = localData.events.filter(e => e.status === 'Còn hạn');
+        list.innerHTML = active.map(ev => {
+            const already = localData.answers.some(a => a.user === username && a.eventId === ev.id);
+            return `<div class="card">
+                <strong>${ev.name}</strong><p>${ev.question}</p>
+                ${already ? `<span class="answered-msg">✔️ Bạn đã tham gia.</span>` : `
+                    <input type="text" id="ans-${ev.id}" placeholder="Câu trả lời...">
+                    <button class="btn-blue" onclick="submitAnswer('${ev.id}', '${username}')">Gửi bài</button>`}
+            </div>`;
+        }).join('');
+    }
+
+    function submitAnswer(evId, user) {
+        const val = document.getElementById(`ans-${evId}`).value;
+        if(!val) return;
+        const ansId = Date.now().toString();
+        db.ref('answers/' + ansId).set({ eventId: evId, user: user, text: val });
+        alert("Gửi thành công!");
+    }
+
+    function closeModal() { document.getElementById('winner-modal').classList.add('hidden'); }
+    function logout() { location.reload(); }
+</script>
+</body>
+</html>
